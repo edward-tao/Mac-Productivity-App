@@ -106,17 +106,15 @@ struct DashboardV2: View {
                 }
                 
                 // show Project cards
-                SectionCard(title: "Active Projects") {
-                    HStack(spacing: 12) {
-                        Picker("View", selection: $activeProjectsViewMode) {
-                            ForEach(ViewMode.allCases) { mode in
-                                Text(mode.rawValue).tag(mode)
-                            }
+                SectionCard(title: "Active Projects", accessory: {
+                    Picker("View", selection: $activeProjectsViewMode) {
+                        ForEach(ViewMode.allCases) { mode in
+                            Text(mode.rawValue).tag(mode)
                         }
-                        .pickerStyle(.segmented)
-                        .frame(maxWidth: 260)
-                        Spacer()
                     }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 260)
+                }) {
                     if vm.activeProjects.isEmpty {
                         ProgressView("Loading projects…")
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -136,11 +134,13 @@ struct DashboardV2: View {
                                 }
                             }
                         case .list:
-                            VStack(spacing: 0) {
+                            VStack(spacing: 8) {
                                 ForEach(filteredProjects) { p in
-                                    projectListRow(p)
+                                    let tagsArray = Array(tagStore.tags(for: p))
+                                    ActiveProjectRow(project: p, tags: tagsArray)
                                 }
                             }
+                            .padding(.vertical, 4)
                         }
                     }
                 }
@@ -180,11 +180,11 @@ struct DashboardV2: View {
                 HStack(alignment: .top, spacing: 16) {
                     SectionCard(title: "OmniFocus — Due in 7 Days") {
                         if vm.ofDueNext7.isEmpty { EmptyState("No due items in the next 7 days.") }
-                        else { VStack(spacing: 8) { ForEach(vm.ofDueNext7) { ProjectLine(project: $0) } } }
+                        else { VStack(spacing: 8) { ForEach(vm.ofDueNext7) { ActiveProjectRow(project: $0) } } }
                     }
                     SectionCard(title: "OmniFocus — Due in 30 Days") {
                         if vm.ofDueNext30.isEmpty { EmptyState("No due items in the next 30 days.") }
-                        else { VStack(spacing: 8) { ForEach(vm.ofDueNext30) { ProjectLine(project: $0) } } }
+                        else { VStack(spacing: 8) { ForEach(vm.ofDueNext30) { ActiveProjectRow(project: $0) } } }
                     }
                 }
             }

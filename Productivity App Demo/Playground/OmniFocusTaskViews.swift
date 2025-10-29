@@ -43,6 +43,7 @@ struct OmniFocusProjectTasksSheet: View {
     @State private var isLoading = true
     @State private var errorMessage: String? = nil
     @State private var roots: [TaskNode] = []
+    @State private var loadTask: Task<Void, Never>? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -97,9 +98,18 @@ struct OmniFocusProjectTasksSheet: View {
         )
         .presentationSizing(.fitted)   // macOS 14+
         .onAppear { load() }
+        .onDisappear {
+            loadTask?.cancel()
+            loadTask = nil
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }
+                Button("Close") {
+                    // Cancel any in-flight loading so UI can close immediately
+                    loadTask?.cancel()
+                    loadTask = nil
+                    dismiss()
+                }
             }
             ToolbarItem(placement: .confirmationAction) {
                 if let url = project.link.omnifocusURL {
@@ -114,13 +124,32 @@ struct OmniFocusProjectTasksSheet: View {
     private func load() {
         isLoading = true
         errorMessage = nil
-        Task {
+
+        // Cancel any previous load
+        loadTask?.cancel()
+
+        loadTask = Task.detached(priority: .userInitiated) {
+            // Capture identifiers needed off-main
+            let ident = project.omniFocusIdentifierForFetch
             do {
-                let ident = project.omniFocusIdentifierForFetch
+                // Heavy, blocking work off the main actor
                 let flat = try OmniFocusService.fetchHierarchicalTasks(inProjectID: ident)
+
+                // Check for cancellation before building/publishing
+                try Task.checkCancellation()
+
                 let r = OmniFocusService.buildTaskTree(from: flat)
+
+                try Task.checkCancellation()
+
+                // Publish results on main actor
                 await MainActor.run {
                     self.roots = r
+                    self.isLoading = false
+                }
+            } catch is CancellationError {
+                // Swallow cancellations; make sure to end loading state if still visible
+                await MainActor.run {
                     self.isLoading = false
                 }
             } catch {
@@ -133,4 +162,5 @@ struct OmniFocusProjectTasksSheet: View {
     }
 }
 // MARK: - Sheet
+
 

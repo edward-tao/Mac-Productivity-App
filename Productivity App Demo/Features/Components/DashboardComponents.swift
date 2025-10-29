@@ -151,15 +151,34 @@ public struct WrapToggles: View {
 }
 
 // 1) Card section wrapper with title
-public struct SectionCard<Content: View>: View {
+public struct SectionCard<Content: View, Accessory: View>: View {
     public var title: String
+    @ViewBuilder public var accessory: Accessory
     @ViewBuilder public var content: Content
-    public init(title: String, @ViewBuilder content: () -> Content) {
-        self.title = title; self.content = content()
+
+    // Primary initializer with accessory
+    public init(title: String, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.accessory = accessory()
+        self.content = content()
     }
+
+    // Convenience initializer for when no accessory is provided
+    public init(title: String, @ViewBuilder content: () -> Content) where Accessory == EmptyView {
+        self.title = title
+        self.accessory = EmptyView()
+        self.content = content()
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title2).bold()
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(.title2).bold()
+                    .padding(.leading, 2) // small left padding as requested
+                Spacer()
+                accessory
+            }
             content
                 .padding(16)
                 .background(.regularMaterial)
@@ -390,25 +409,78 @@ public struct TagPill: View {
 }
 
 
-public struct ProjectLine: View {
+public struct ActiveProjectRow: View {
     @Environment(\.openURL) private var openURL
     public var project: ProjectSummary
-    public init(project: ProjectSummary) { self.project = project }
+    public var tags: [ProjectTag] = []
+
+    public init(project: ProjectSummary, tags: [ProjectTag] = []) {
+        self.project = project
+        self.tags = tags
+    }
 
     public var body: some View {
-        HStack {
-            VStack(alignment: .leading) {
+        HStack(alignment: .top, spacing: 12) {
+            // Column 1: Title + Due (flex)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(project.title)
+                    .font(.headline)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let due = project.due {
                     Text("Due: \(due.formatted(date: .abbreviated, time: .omitted))")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
-            Spacer()
-            if let url = project.link.omnifocusURL {
-                Button { openURL(url) } label: { Image(systemName: "arrow.up.right.square") }
-                    .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            // Column 2: Tags (flex)
+            VStack(alignment: .leading, spacing: 0) {
+                if !tags.isEmpty {
+                    ProjectTagsView(tags: tags)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            // Column 3: Actions (fixed width, top aligned)
+            HStack(spacing: 8) {
+                if let url = project.link.omnifocusURL {
+                    Button {
+                        openURL(url)
+                    } label: {
+                        Image(systemName: "arrow.up.right.square")
+                            .accessibilityLabel("Open in OmniFocus")
+                    }
+                    .buttonStyle(.borderless)
+                }
+                Button {
+                    if let url = project.link.notesURL { openURL(url) } else { print("Open in Apple Notes tapped for \(project.title)") }
+                } label: {
+                    Image(systemName: "note.text")
+                        .accessibilityLabel("Open in Apple Notes")
+                }
+                .buttonStyle(.borderless)
+
+                Button {
+                    if let url = project.link.notionURL { openURL(url) } else { print("Open in Notion tapped for \(project.title)") }
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                        .accessibilityLabel("Open in Notion")
+                }
+                .buttonStyle(.borderless)
+
+                Button {
+                    print("Add Quick Note tapped for \(project.title)")
+                } label: {
+                    Image(systemName: "plus.bubble")
+                        .accessibilityLabel("Add Quick Note")
+                }
+                .buttonStyle(.borderless)
+            }
+            .frame(minWidth: 140, maxHeight: 24, alignment: .topTrailing)
         }
         .padding(8)
         .background(.thickMaterial)
